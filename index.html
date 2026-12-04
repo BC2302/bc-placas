@@ -91,7 +91,11 @@ td .acoes{display:flex;gap:6px;flex-wrap:wrap}
 .pend-item .quem span{color:#666}
 .pend-item .acoes{display:flex;gap:6px}
 .btn.verde{background:var(--verde);color:#fff}
-@media print{.barra,.fundo-modal,.tela{display:none!important}}
+/* aviso de sessão encerrando */
+.aviso-sessao{position:fixed;inset:0;z-index:90;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:16px}
+.aviso-sessao .cartao{max-width:380px;text-align:center;align-items:center}
+.aviso-sessao .contagem{font:900 44px var(--fonte);color:var(--vermelho);font-variant-numeric:tabular-nums}
+@media print{.barra,.fundo-modal,.tela,.aviso-sessao{display:none!important}}
 </style>
 </head>
 <body>
@@ -174,6 +178,16 @@ td .acoes{display:flex;gap:6px;flex-wrap:wrap}
 </header>
 <div id="app"></div>
 
+<!-- aviso: sessão vai encerrar por inatividade -->
+<div class="aviso-sessao oculto" id="aviso-sessao" role="alertdialog" aria-modal="true" aria-labelledby="as-titulo">
+  <div class="cartao">
+    <h1 id="as-titulo">Ainda está aí?</h1>
+    <p>Por segurança, a sessão vai encerrar por falta de uso em:</p>
+    <div class="contagem" id="as-contagem">30</div>
+    <button class="btn principal" type="button" id="as-continuar">Continuar usando</button>
+  </div>
+</div>
+
 <!-- painel de usuários (só administrador) -->
 <div class="fundo-modal oculto" id="m-usuarios" role="dialog" aria-modal="true" aria-labelledby="m-titulo">
   <div class="modal">
@@ -255,6 +269,7 @@ td .acoes{display:flex;gap:6px;flex-wrap:wrap}
     catch(e){ $('b-msg').textContent='Não consegui abrir o editor. Recarregue a página.'; return mostrar('t-bloqueado'); }
     TELAS.forEach(t=>$(t).classList.add('oculto'));
     $('barra').classList.remove('oculto');
+    if(!vigiando) iniciarVigia();
   }
 
   async function telaInicial(){
@@ -269,7 +284,9 @@ td .acoes{display:flex;gap:6px;flex-wrap:wrap}
     const {data,error}=await sb.auth.signInWithPassword({email:$('l-email').value.trim(),password:$('l-senha').value});
     b.disabled=false;
     if(error){ $('l-msg').textContent=/invalid/i.test(error.message)?'E-mail ou senha errados.':'Não consegui entrar: '+error.message; return; }
-    sessao=data.session; $('l-senha').value=''; entrar();
+    sessao=data.session; $('l-senha').value='';
+    try{ localStorage.setItem(CHAVE_ATIV,String(agoraMs())); }catch(e){}
+    entrar();
   });
 
   // ---------- primeiro administrador ----------
@@ -283,7 +300,9 @@ td .acoes{display:flex;gap:6px;flex-wrap:wrap}
     const {data,error}=await sb.auth.signInWithPassword({email,password:senha});
     b.disabled=false;
     if(error){ mostrar('t-login'); return; }
-    sessao=data.session; entrar();
+    sessao=data.session;
+    try{ localStorage.setItem(CHAVE_ATIV,String(agoraMs())); }catch(e){}
+    entrar();
   });
 
   // ---------- pedido de cadastro ----------
@@ -370,10 +389,52 @@ td .acoes{display:flex;gap:6px;flex-wrap:wrap}
   $('m-fechar').addEventListener('click',()=>$('m-usuarios').classList.add('oculto'));
   $('m-usuarios').addEventListener('click',e=>{ if(e.target.id==='m-usuarios') $('m-usuarios').classList.add('oculto'); });
 
+  // ---------- encerra a sessão depois de 5 minutos sem uso ----------
+  const LIMITE=5*60*1000, AVISO=30*1000, CHAVE_ATIV='bc-placas-ultima-atividade';
+  let vigiando=false, contador=null;
+  const agoraMs=()=>Date.now();
+  function marcarAtividade(){
+    if(!vigiando) return;
+    if(!$('aviso-sessao').classList.contains('oculto')) return; // com o aviso aberto, só o botão continua
+    try{ localStorage.setItem(CHAVE_ATIV,String(agoraMs())); }catch(e){}
+  }
+  function ultimaAtividade(){ try{ return +localStorage.getItem(CHAVE_ATIV)||0; }catch(e){ return 0; } }
+  async function encerrarPorInatividade(){
+    vigiando=false; clearInterval(contador);
+    try{ localStorage.removeItem(CHAVE_ATIV); sessionStorage.setItem('bc-placas-msg','Sua sessão foi encerrada depois de 5 minutos sem uso. Entre de novo.'); }catch(e){}
+    await sb.auth.signOut(); location.reload();
+  }
+  function iniciarVigia(){
+    vigiando=true; marcarAtividade();
+    ['mousemove','mousedown','keydown','touchstart','wheel','scroll','input'].forEach(ev=>window.addEventListener(ev,marcarAtividade,{passive:true,capture:true}));
+    setInterval(()=>{
+      if(!vigiando) return;
+      const parado=agoraMs()-ultimaAtividade();
+      if(parado>=LIMITE) return encerrarPorInatividade();
+      if(parado>=LIMITE-AVISO){
+        $('aviso-sessao').classList.remove('oculto');
+        $('as-contagem').textContent=Math.max(0,Math.ceil((LIMITE-parado)/1000));
+      }else $('aviso-sessao').classList.add('oculto');
+    },1000);
+  }
+  $('as-continuar').addEventListener('click',()=>{
+    $('aviso-sessao').classList.add('oculto');
+    try{ localStorage.setItem(CHAVE_ATIV,String(agoraMs())); }catch(e){}
+  });
+  // mensagem depois de encerrar
+  try{ const m=sessionStorage.getItem('bc-placas-msg'); if(m){ $('l-msg').textContent=m; sessionStorage.removeItem('bc-placas-msg'); } }catch(e){}
+
   // ---------- início ----------
   sb.auth.onAuthStateChange((_ev,s)=>{ sessao=s; });
   sb.auth.getSession().then(({data})=>{
     sessao=data.session;
+    // voltou depois de mais de 5 minutos (aba fechada, computador desligado): pede login de novo
+    const ult=ultimaAtividade();
+    if(sessao && (!ult || agoraMs()-ult>=LIMITE)){
+      try{ localStorage.removeItem(CHAVE_ATIV); }catch(e){}
+      sb.auth.signOut().then(()=>{ $('l-msg').textContent=ult?'Sua sessão foi encerrada depois de 5 minutos sem uso. Entre de novo.':''; telaInicial(); });
+      return;
+    }
     if(sessao) entrar(); else telaInicial();
   });
 })();
