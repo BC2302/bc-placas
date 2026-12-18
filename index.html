@@ -299,6 +299,9 @@ td .acoes{display:flex;gap:6px;flex-wrap:wrap}
     $('u-nome').textContent=r.nome||r.email||'';
     $('b-usuarios').classList.toggle('oculto',r.papel!=='admin');
     mostrarContador(r.pendentes||0);
+    // informações para o editor: tipo de conta e modelos excluídos pelo administrador
+    window.BC_PLACAS={papel:r.papel,modelosExcluidos:r.modelosExcluidos||[],
+      acaoAdmin:corpo=>chamar('placas-admin',corpo,true)};
     try{ if(!editorCarregado) await abrirEditor(r.chave); }
     catch(e){ $('b-msg').textContent='Não consegui abrir o editor. Recarregue a página.'; return mostrar('t-bloqueado'); }
     TELAS.forEach(t=>$(t).classList.add('oculto'));
