@@ -60,7 +60,11 @@ html,body{margin:0;background:var(--painel);color:var(--tinta);font-family:var(-
 .barra .selo-bc{background:var(--amarelo);color:var(--tinta);font-size:13px;padding:4px 10px}
 .barra .ola{font:600 14px Arial,sans-serif;flex:1;min-width:120px;color:#ddd}
 .barra .ola b{color:#fff}
-.carregando{font:700 16px Arial,sans-serif;color:#666}
+.carregando{font:700 16px Arial,sans-serif;color:#666;margin:0}
+.carregando-caixa{display:flex;flex-direction:column;align-items:center;gap:16px}
+.girador{width:64px;height:64px;border-radius:50%;border:8px solid #e8e1db;border-top-color:var(--vermelho);animation:girar-s 0.9s linear infinite}
+@keyframes girar-s{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.girador{animation-duration:2.5s}}
 
 /* painel de usuários */
 .fundo-modal{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:60;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:24px 12px}
@@ -113,7 +117,7 @@ td .acoes{display:flex;gap:6px;flex-wrap:wrap}
 <body>
 
 <!-- carregando -->
-<section class="tela" id="t-carregando"><p class="carregando">Carregando…</p></section>
+<section class="tela" id="t-carregando"><div class="carregando-caixa"><span class="girador" aria-hidden="true"></span><p class="carregando">Carregando…</p></div></section>
 
 <!-- login -->
 <section class="tela oculto" id="t-login">
